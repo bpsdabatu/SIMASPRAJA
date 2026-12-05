@@ -5,8 +5,9 @@ import { normName, resolvePptk, type Lookups } from "@/lib/budget-import-core";
 /**
  * Inti impor Realisasi (murni, tanpa akses database; dapat diuji).
  *
- * Format yang dipahami = laporan "Pencarian Realisasi per Metode" (Rekap per metode di atas + tabel RINCIAN TRANSAKSI):
- *   No | Tgl Transaksi | Uraian | Sub Kegiatan | Nama Belanja | Sumber Dana | Metode Pemilihan | Nominal (Rp) | Tgl SP2D | PPTK
+ * Format yang dipahami = templat realisasi (juga laporan "Pencarian Realisasi per Metode": rekap per metode di atas + tabel RINCIAN TRANSAKSI):
+ *   # | Tgl | Uraian | Sub Kegiatan | Nama Belanja | Sumber Dana | Metode Pemilihan | Nominal | Tgl SP2D | PPTK
+ * (judul lama "No | Tgl Transaksi | ... | Nominal (Rp)" tetap diterima). Tgl SP2D berisi "-" atau kosong = belum SP2D.
  * Sub Kegiatan/Belanja boleh berupa NAMA atau KODE (kolom kode_sub_kegiatan / kode_rekening opsional); PPTK boleh nama atau username.
  * Tahun anggaran TIDAK diambil dari judul laporan; tahapan ditentukan oleh tanggal DPA (lihat stageForDate).
  */
@@ -22,7 +23,8 @@ const validYmd = (y: number, m: number, d: number) => {
 /** "23/01/2026", "23-01-2026", "2026-01-23" -> "2026-01-23"; kosong -> null; tidak valid -> undefined. */
 export function parseDateFlexible(raw: string): string | null | undefined {
   const s = raw.trim();
-  if (s === "") return null;
+  // Kosong atau hanya tanda strip ("-", "–", "—": penanda "belum ada tanggal", mis. belum SP2D) -> tidak ada tanggal.
+  if (s === "" || /^[-\u2013\u2014]+$/.test(s)) return null;
   let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s);
   if (m) return validYmd(Number(m[3]), Number(m[2]), Number(m[1])) ?? undefined;
   m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(s);
@@ -101,8 +103,8 @@ export const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, " "
 
 type Col = "no" | "txDate" | "desc" | "subName" | "subCode" | "accName" | "accCode" | "funding" | "method" | "amount" | "sp2dDate" | "pptk" | "supplier";
 const ALIASES: Record<Col, string[]> = {
-  no: ["no", "nomor"],
-  txDate: ["tgl_transaksi", "tanggal_transaksi"],
+  no: ["no", "nomor", "nomor_urut"],
+  txDate: ["tgl_transaksi", "tanggal_transaksi", "tgl", "tanggal"],
   desc: ["uraian", "keterangan"],
   subName: ["sub_kegiatan", "nama_sub_kegiatan"],
   subCode: ["kode_sub_kegiatan"],
@@ -128,11 +130,14 @@ export interface RawRow {
 export interface Recap { byMethod: { name: string; count: number; amount: number }[]; total: { count: number; amount: number } | null }
 export type ParsedReport = { ok: true; rows: RawRow[]; recap: Recap | null } | { ok: false; error: string };
 
+/** Kunci judul kolom: normHeader biasa, kecuali "#" (judul kolom nomor urut pada templat) yang dibaca sebagai "no". */
+const headerKey = (c: string) => (c.trim() === "#" ? "no" : normHeader(c));
+
 export function parseRealizationReport(table: string[][]): ParsedReport {
   let hi = -1;
   let idx: Partial<Record<Col, number>> = {};
   for (let i = 0; i < table.length; i++) {
-    const h = table[i]!.map(normHeader);
+    const h = table[i]!.map(headerKey);
     const found: Partial<Record<Col, number>> = {};
     for (const c of Object.keys(ALIASES) as Col[]) for (const a of ALIASES[c]) { const k = h.indexOf(a); if (k !== -1) { found[c] = k; break; } }
     if (found.txDate !== undefined && found.amount !== undefined) { hi = i; idx = found; break; }

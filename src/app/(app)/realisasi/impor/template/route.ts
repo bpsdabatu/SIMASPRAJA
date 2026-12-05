@@ -5,7 +5,7 @@ import { buildXlsx, xlsxHeaders, type SheetSpec } from "@/lib/spreadsheet";
 
 export const dynamic = "force-dynamic";
 
-/** Templat impor realisasi: kolom sama dengan laporan "Pencarian Realisasi per Metode" + lembar referensi nama persis dari Data Master. */
+/** Templat impor realisasi: kolom sama dengan templat realisasi (# | Tgl | Uraian | ... | Nominal | Tgl SP2D | PPTK) + lembar referensi nama persis dari Data Master. */
 export async function GET() {
   const user = await getSessionUser();
   if (!user || !user.permissions.has("realization.correct")) return new NextResponse("Tidak berwenang", { status: 403 });
@@ -26,7 +26,7 @@ export async function GET() {
   const sheets: SheetSpec[] = [
     {
       name: "Rincian Transaksi",
-      header: ["No", "Tgl Transaksi", "Uraian", "Sub Kegiatan", "Nama Belanja", "Sumber Dana", "Metode Pemilihan", "Nominal (Rp)", "Tgl SP2D", "PPTK"],
+      header: ["#", "Tgl", "Uraian", "Sub Kegiatan", "Nama Belanja", "Sumber Dana", "Metode Pemilihan", "Nominal", "Tgl SP2D", "PPTK"],
       rows: [[1, "23/01/2026", "Contoh uraian transaksi", first(subs.data, "Nama Sub Kegiatan"), first(accts.data, "Nama Belanja"), first(funds.data, "PAD"), first(methods.data, "Pengadaan Langsung"), 560000, "10/02/2026", pptk[0]?.[1] ?? "NAMA PPTK"]],
       widths: [6, 14, 36, 50, 50, 14, 22, 16, 14, 28], moneyCols: [7],
     },
